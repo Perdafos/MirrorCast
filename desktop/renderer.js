@@ -1,10 +1,12 @@
 const { ipcRenderer } = require('electron');
+const { patchConfig } = require('./h264.js');
 const $ = s => document.querySelector(s);
-const canvas = $('#screen'), g = canvas.getContext('2d');
+const canvas = $('#screen'), g = canvas.getContext('2d', { alpha: false, desynchronized: true });
 let clean = false, isFs = false, muted = false;
 
 let vdec = null, adec = null, actx = null, gain = null;
-let cfg = new Uint8Array(0), gotKey = false, pending = null, nextT = 0, frames = 0;
+let cfg = new Uint8Array(0), gotKey = false, nextT = 0, frames = 0, decMs = 0;
+const sent = new Map();
 
 const cat = (a, b) => { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
 
@@ -21,10 +23,10 @@ function codecFromSps(d) {
 }
 
 function videoConfig(d) {
-  cfg = d; gotKey = false;
+  cfg = patchConfig(d); gotKey = false; sent.clear();
   if (vdec && vdec.state !== 'closed') vdec.close();
   vdec = new VideoDecoder({
-    output: f => { if (pending) pending.close(); pending = f; },
+    output: show,
     error: e => note('Decoder video error: ' + e.message)
   });
   vdec.configure({ codec: codecFromSps(d), optimizeForLatency: true });
@@ -35,6 +37,8 @@ function videoFrame(flags, pts, d) {
   const key = (flags & 1) === 1;
   if (!gotKey && !key) return;
   gotKey = true;
+  if (sent.size > 300) sent.clear();
+  sent.set(pts, performance.now());
   vdec.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: pts, data: key ? cat(cfg, d) : d }));
 }
 
@@ -64,25 +68,23 @@ function playAudio(ad) {
   ad.close();
   const src = actx.createBufferSource(); src.buffer = buf; src.connect(gain);
   const now = actx.currentTime;
-  if (nextT < now + 0.02 || nextT > now + 0.35) nextT = now + 0.06; // jaga latensi audio tetap rendah
+  if (nextT < now + 0.01 || nextT > now + 0.15) nextT = now + 0.04; // jaga latensi audio tetap rendah
   src.start(nextT); nextT += buf.duration;
 }
 
-function draw() {
-  if (pending) {
-    const f = pending; pending = null;
-    if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) {
-      canvas.width = f.displayWidth; canvas.height = f.displayHeight;
-      if (clean) ipcRenderer.send('clean', { w: canvas.width, h: canvas.height }); // HP diputar
-    }
-    g.drawImage(f, 0, 0); f.close(); frames++;
+function show(f) { // tampilkan frame segera setelah di-decode (tanpa menunggu refresh)
+  const t = sent.get(f.timestamp);
+  if (t !== undefined) { decMs = decMs * 0.9 + (performance.now() - t) * 0.1; sent.delete(f.timestamp); }
+  if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) {
+    canvas.width = f.displayWidth; canvas.height = f.displayHeight;
+    if (clean) ipcRenderer.send('clean', { w: canvas.width, h: canvas.height }); // HP diputar
   }
-  requestAnimationFrame(draw);
+  g.drawImage(f, 0, 0); f.close(); frames++;
 }
-requestAnimationFrame(draw);
 setInterval(() => {
   if (!$('#wait').hidden) { $('#stats').innerHTML = '&nbsp;'; frames = 0; return; }
-  $('#stats').textContent = `${canvas.width}×${canvas.height}, ${frames} fps`; frames = 0;
+  const snd = actx && nextT ? ` · suara ${Math.max(0, Math.round((nextT - actx.currentTime) * 1000))} ms` : '';
+  $('#stats').textContent = `${canvas.width}×${canvas.height} · ${frames} fps · dekode ${Math.round(decMs)} ms${snd}`; frames = 0;
 }, 1000);
 
 ipcRenderer.on('packet', (_e, p) => {
@@ -103,7 +105,6 @@ ipcRenderer.on('state', (_e, s) => {
   if (!s.connected) {
     if (vdec && vdec.state !== 'closed') vdec.close();
     if (adec && adec.state !== 'closed') adec.close();
-    if (pending) { pending.close(); pending = null; }
     g.clearRect(0, 0, canvas.width, canvas.height);
   }
 });

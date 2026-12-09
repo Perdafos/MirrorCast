@@ -16,8 +16,20 @@
     "appId": "com.mirrorcast.desktop",
     "productName": "MirrorCast",
     "artifactName": "MirrorCast-Desktop.${ext}",
-    "files": ["main.js", "index.html", "renderer.js"],
-    "extraResources": [{ "from": "adb", "to": "adb" }],
-    "win": { "target": "portable" }
+    "files": [
+      "main.js",
+      "index.html",
+      "renderer.js",
+      "h264.js"
+    ],
+    "extraResources": [
+      {
+        "from": "adb",
+        "to": "adb"
+      }
+    ],
+    "win": {
+      "target": "portable"
+    }
   }
 }

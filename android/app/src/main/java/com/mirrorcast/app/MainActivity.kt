@@ -15,6 +15,7 @@ import android.widget.*
 class MainActivity : Activity() {
     private lateinit var rg: RadioGroup
     private lateinit var rq: RadioGroup
+    private lateinit var cbAudio: CheckBox
     private lateinit var host: EditText
     private lateinit var btn: Button
     private lateinit var status: TextView
@@ -56,12 +57,16 @@ class MainActivity : Activity() {
                 addView(RadioButton(context).apply { id = rid; text = t; setTextColor(Color.WHITE) })
             check(prefs.getInt("q", 12))
         }
+        cbAudio = CheckBox(this).apply {
+            text = "Kirim audio"; setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("audio", true)
+        }
 
         btn = Button(this).apply { setOnClickListener { toggle() } }
         status = label("", 14f, "#6CB6FF").apply { setPadding(0, dp(16), 0, dp(16)) }
 
         root.addView(rg); root.addView(host)
-        root.addView(label("Kualitas (turunkan jika lemot)", 13f, "#98A1B3")); root.addView(rq)
+        root.addView(label("Kualitas (turunkan jika lemot)", 13f, "#98A1B3")); root.addView(rq); root.addView(cbAudio)
         root.addView(btn); root.addView(status)
         root.addView(label(
             "Kabel: colok USB, aktifkan USB debugging, buka MirrorCast Desktop, lalu Mulai.\n\n" +
@@ -75,7 +80,7 @@ class MainActivity : Activity() {
         val wifi = rg.checkedRadioButtonId == 2
         val h = host.text.toString().trim()
         if (wifi && h.isEmpty()) { Toast.makeText(this, "Isi IP laptop dulu", Toast.LENGTH_SHORT).show(); return }
-        prefs.edit().putString("mode", if (wifi) "wifi" else "usb").putString("host", h).putInt("q", rq.checkedRadioButtonId).apply()
+        prefs.edit().putString("mode", if (wifi) "wifi" else "usb").putString("host", h).putInt("q", rq.checkedRadioButtonId).putBoolean("audio", cbAudio.isChecked).apply()
 
         val need = mutableListOf(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= 33) need += Manifest.permission.POST_NOTIFICATIONS
@@ -97,7 +102,7 @@ class MainActivity : Activity() {
         val h = if (rg.checkedRadioButtonId == 2) host.text.toString().trim() else "127.0.0.1"
         startForegroundService(
             Intent(this, MirrorService::class.java)
-                .putExtra("code", res).putExtra("data", data).putExtra("host", h).putExtra("q", rq.checkedRadioButtonId)
+                .putExtra("code", res).putExtra("data", data).putExtra("host", h).putExtra("q", rq.checkedRadioButtonId).putExtra("audio", cbAudio.isChecked)
         )
     }
 

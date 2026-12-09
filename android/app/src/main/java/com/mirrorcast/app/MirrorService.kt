@@ -41,6 +41,7 @@ class MirrorService : Service() {
     private var dpi = 320
     private var maxSide = 1280
     private var bitrate = 6_000_000
+    private var wantAudio = true
     private var failMsg: String? = null
     private lateinit var dm: DisplayManager
     private val listener = object : DisplayManager.DisplayListener {
@@ -64,6 +65,7 @@ class MirrorService : Service() {
         @Suppress("DEPRECATION") val data = i.getParcelableExtra<Intent>("data")!!
         val code = i.getIntExtra("code", 0)
         val host = i.getStringExtra("host") ?: "127.0.0.1"
+        wantAudio = i.getBooleanExtra("audio", true)
         when (i.getIntExtra("q", 12)) {
             11 -> { maxSide = 960; bitrate = 3_000_000 }
             13 -> { maxSide = 1920; bitrate = 12_000_000 }
@@ -79,6 +81,8 @@ class MirrorService : Service() {
             post("Menghubungkan ke $host …")
             val s = Socket()
             s.tcpNoDelay = true
+            s.sendBufferSize = 128 * 1024 // buffer kecil: data tidak menumpuk saat koneksi tersendat
+            s.trafficClass = 0x10
             s.connect(InetSocketAddress(host, PORT), 5000)
             socket = s
             out = DataOutputStream(BufferedOutputStream(s.getOutputStream(), 1 shl 16))
@@ -89,9 +93,14 @@ class MirrorService : Service() {
             p.registerCallback(object : MediaProjection.Callback() { override fun onStop() { stopSelf() } }, main)
             dm.registerDisplayListener(listener, main)
 
-            val audio = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val granted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val audio = wantAudio && granted
             if (audio) Thread { audioLoop(p) }.start()
-            post(if (audio) "Mirroring aktif (layar + audio)" else "Mirroring aktif (tanpa audio: izin ditolak)")
+            post(when {
+                audio -> "Mirroring aktif (layar + audio)"
+                !wantAudio -> "Mirroring aktif (layar saja)"
+                else -> "Mirroring aktif (tanpa audio: izin ditolak)"
+            })
             videoLoop(p)
         } catch (e: Exception) {
             if (alive) {
@@ -189,7 +198,7 @@ class MirrorService : Service() {
                 .setSampleRate(48000).setChannelMask(AudioFormat.CHANNEL_IN_STEREO).build()
             val min = AudioRecord.getMinBufferSize(48000, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT)
             val r = AudioRecord.Builder().setAudioFormat(fmt)
-                .setBufferSizeInBytes(maxOf(min, 16384)).setAudioPlaybackCaptureConfig(cfg).build()
+                .setBufferSizeInBytes(maxOf(min, 8192)).setAudioPlaybackCaptureConfig(cfg).build()
             rec = r
 
             val af = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, 48000, 2).apply {

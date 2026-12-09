@@ -36,6 +36,9 @@ Di mode ini: klik dua kali / F11 = layar penuh, klik kanan = menu (selalu di ata
 
 **Kualitas** (di HP): Hemat 540p, Lancar 720p (default), Tajam 1080p. Turunkan jika terasa lemot, terutama saat game berat.
 
+**Kirim audio** (di HP): matikan untuk mengirim layar saja (lebih ringan, berguna untuk menguji sumber delay).
+Panel di laptop menampilkan `dekode` (waktu decoder memproses frame) dan `suara` (antrean audio) dalam ms.
+
 ## Cara kerja
 
 HP meng-encode layar (H.264 Baseline) dan audio internal (AAC) lalu mengirim lewat TCP port 27183 ke laptop.
