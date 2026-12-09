@@ -1,0 +1,23 @@
+{
+  "name": "mirrorcast-desktop",
+  "version": "1.0.0",
+  "description": "MirrorCast Desktop - terima layar dan audio dari HP Android",
+  "main": "main.js",
+  "author": "MirrorCast",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.mirrorcast.desktop",
+    "productName": "MirrorCast",
+    "artifactName": "MirrorCast-Desktop.${ext}",
+    "files": ["main.js", "index.html", "renderer.js"],
+    "extraResources": [{ "from": "adb", "to": "adb" }],
+    "win": { "target": "portable" }
+  }
+}
